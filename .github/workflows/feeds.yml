@@ -1,0 +1,46 @@
+name: Build St Frock and Blue Illusion feeds
+
+on:
+  schedule:
+    - cron: "30 13 * * *"   # 13:30 UTC = 12:30am Sydney (summer), before PD's 2am imports
+  workflow_dispatch:        # lets you press "Run workflow" for a test
+
+permissions:
+  contents: write
+
+concurrency: feeds
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Get the job files
+        uses: actions/checkout@v4
+
+      - name: Get last night's files (for the safety check)
+        run: |
+          mkdir -p prev
+          if git ls-remote --exit-code origin feeds >/dev/null 2>&1; then
+            git fetch --depth=1 origin feeds
+            git archive FETCH_HEAD | tar -x -C prev
+          fi
+
+      - name: Build the feeds from Impact
+        env:
+          IMPACT_SID: ${{ secrets.IMPACT_SID }}
+          IMPACT_TOKEN: ${{ secrets.IMPACT_TOKEN }}
+        run: python3 build_feeds.py out prev
+
+      - name: Publish (only runs if every safety check passed)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b feeds
+          git config user.name "pd-feeds bot"
+          git config user.email "pd-feeds-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Feeds $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" feeds
