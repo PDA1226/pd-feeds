@@ -6,8 +6,9 @@ Reads the St Frock and Blue Illusion catalogues from the Impact Partner API
 and writes one tab-separated file per brand, in the SAME column layout as the
 Impact FTP catalogue files that PD's WP All Import imports already use:
 
-  - one row per style (the parent product), only styles with at least one
-    size in stock
+  - one row per style (the parent product), EVERY style in the brand's
+    catalogue, including sold-out and pre-order styles (marked Y = at least
+    one size in stock, N = no size in stock right now)
   - same affiliate links as before (your Impact ID 7426706, same link format)
   - Blue Illusion NZ-store links left out (as decided before)
 
@@ -201,21 +202,21 @@ def build(items):
         stocked = [v for v in vs if in_stock(v)]
         p = parents.get(sku)
         if vs:
-            if not stocked:
-                continue  # every size sold out
-        elif not (p and in_stock(p)):
-            continue  # single item with no sizes, not in stock
-        if p:
-            row = to_row(p, "Y")
-            if not row["Product URL"] and stocked:
-                row["Product URL"] = clean(parent_link(stocked[0].get("Url"), sku))
+            flag = "Y" if stocked else "N"
         else:
-            base = stocked[0]
-            row = to_row(base, "Y")
+            flag = "Y" if (p and in_stock(p)) else "N"
+        pool = stocked or vs  # sizes used for the link and price
+        if p:
+            row = to_row(p, flag)
+            if not row["Product URL"] and pool:
+                row["Product URL"] = clean(parent_link(pool[0].get("Url"), sku))
+        else:
+            base = pool[0]
+            row = to_row(base, flag)
             row["Unique Merchant SKU"] = sku
             row["Product Name"] = clean(base.get("ParentName")) or row["Product Name"]
             row["Product URL"] = clean(parent_link(base.get("Url"), sku))
-            prices = [float(v["CurrentPrice"]) for v in stocked if v.get("CurrentPrice") not in (None, "")]
+            prices = [float(v["CurrentPrice"]) for v in pool if v.get("CurrentPrice") not in (None, "")]
             if prices:
                 row["Current Price"] = "%.2f" % min(prices)
         if is_nz(row["Product URL"]):
@@ -253,7 +254,8 @@ def main():
             fail("%s: only %d of %d items came through." % (b["name"], len(items), total))
         rows, n_par, n_var = build(items)
         prev = count_rows(os.path.join(prev_dir, b["file"]))
-        print("%s: %d in-stock styles to publish (last night: %s)." % (b["name"], len(rows), prev))
+        n_in = sum(1 for r in rows if r["Stock Availability"] == "Y")
+        print("%s: %d styles to publish, %d with a size in stock (last night: %s)." % (b["name"], len(rows), n_in, prev))
         if len(rows) < b["min_rows"]:
             fail("%s: only %d styles, expected at least %d." % (b["name"], len(rows), b["min_rows"]))
         if prev and len(rows) < prev * MAX_DROP:
