@@ -1,0 +1,21 @@
+{
+  "built_utc": "2026-12-11 15:04",
+  "brands": {
+    "St Frock": {
+      "file": "st-frock.txt",
+      "styles": 6154,
+      "impact_items": 39837,
+      "parents_in_api": 6154,
+      "sizes_in_api": 33683,
+      "last_night": 6152
+    },
+    "Blue Illusion": {
+      "file": "blue-illusion.txt",
+      "styles": 1267,
+      "impact_items": 6030,
+      "parents_in_api": 1278,
+      "sizes_in_api": 4752,
+      "last_night": 1289
+    }
+  }
+}
