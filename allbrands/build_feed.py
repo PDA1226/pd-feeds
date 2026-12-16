@@ -1,4 +1,4 @@
-"""PD all-brands nightly feed (16 Dec 2026).
+"""PD all-brands nightly feed (16 Dec 2026, v2).
 Reads every brand's full Shopify catalogue, finds styles that are NOT on partydresses.com.au,
 and writes allbrands/pd-all-brands.xml for ONE WP All Import import ("PD All Brands - missing styles").
 - Every link carries May's affiliate ID. A brand with no affiliate link format set is skipped (never a plain brand link).
@@ -24,8 +24,10 @@ BRANDS = [
    "link":lambda u,p: "https://www.awin1.com/cread.php?awinmid=78586&awinaffid=3127246&ued="+enc(u)},
   {"key":"WB",  "site":"https://willandbear.com",         "brand":"Will & Bear",
    "link":lambda u,p: "https://www.awin1.com/cread.php?awinmid=119813&awinaffid=3127246&ued="+enc(u)},
-  {"key":"LL",  "site":"https://www.loulouaustralia.com.au","brand":"Lou Lou", "link":None},   # Commission Factory deep link: to be set
-  {"key":"WCO", "site":"",                                "brand":"White & Co", "link":None},  # Commission Factory deep link + domain: to be set
+  {"key":"LL",  "site":"https://www.loulouaustralia.com.au","brand":"Lou Lou",
+   "link":lambda u,p: "https://t.cfjump.com/95042/t/94149?Url="+enc(u)},
+  {"key":"WCO", "site":"https://whiteandco.com.au",       "brand":"White & Co",
+   "link":lambda u,p: "https://t.cfjump.com/95042/t/88540?Url="+enc(u)},
 ]
 SC_VENDORS = {"jaase":"Jaase","verali":"Verali","human shoes":"HUMAN SHOES","billini":"BILLINI"}
 SKIP_TYPES = {"decor","toilt","vm","books","candl","homewares","home","gift card","gift cards"}
@@ -75,17 +77,20 @@ def pd_products():
 
 def category(title, ptype):
     t = f"{title} {ptype or ''}".lower()
-    R = [("jumpsuit","Playsuits & Jumpsuits > Jumpsuit"),("playsuit","Playsuits & Jumpsuits"),
+    R = [("short sleeve","Tops"),("boater","Accessories > Hats"),("straw bucket","Accessories > Hats"),("jumpsuit","Playsuits & Jumpsuits > Jumpsuit"),("playsuit","Playsuits & Jumpsuits"),
       ("maxi dress","Dresses > Maxi Dresses"),("midi dress","Dresses > Midi Dresses"),("midaxi","Dresses > Midi Dresses"),("mini dress","Dresses > Mini Dresses"),
       ("skirt","Bottoms > Skirts"),("skort","Bottoms > Skort"),("jean","Bottoms > Jeans"),("shorts?\\b","Bottoms > Shorts"),("pant","Bottoms > Pants"),("trouser","Bottoms > Pants"),
       ("cardigan","Knits & Outer > Cardigans"),("jumper","Knits & Outer > Jumpers"),("sweater","Knits & Outer > Jumpers"),("knit","Knits & Outer > Jumpers"),
       ("jacket","Knits & Outer > Jackets"),("blazer","Knits & Outer > Jackets"),("coat","Knits & Outer > Jackets"),
       ("sandal","Footwear"),("thong","Footwear"),("boot","Footwear"),("sneaker","Footwear"),("slide","Footwear"),("heel","Footwear"),("wedge","Footwear"),("flat","Footwear"),("shoe","Footwear"),
-      ("hat","Accessories > Hats"),("fedora","Accessories > Hats"),("bag","Accessories > Bags"),("clutch","Accessories > Bags"),("tote","Accessories > Bags"),("belt","Accessories > Belts"),
+      ("sunglass","Accessories"),("sock","Accessories"),("huggie","Accessories > Jewellery"),("sleepers?\\b","Accessories > Jewellery"),("chain link","Accessories > Jewellery"),
+      ("purse","Accessories > Bags"),("crossbody","Accessories > Bags"),("\\bbase\\b","Accessories > Bags"),("napili case","Accessories > Bags"),
+      ("cap sleeve","Tops"),("outerwear","Knits & Outer > Jackets"),("beanie","Accessories > Hats"),("caps?\\b","Accessories > Hats"),
+      ("hat","Accessories > Hats"),("fedora","Accessories > Hats"),("bags?\\b","Accessories > Bags"),("clutch","Accessories > Bags"),("tote","Accessories > Bags"),("belt","Accessories > Belts"),
       ("earring","Accessories > Jewellery"),("necklace","Accessories > Jewellery"),("bracelet","Accessories > Jewellery"),
       ("scrunchie","Accessories > Hair Accessories"),("headband","Accessories > Hair Accessories"),("scarf","Accessories"),
       ("dress","Dresses"),("kaftan","Dresses"),("swim","Swimwear"),("bikini","Swimwear"),
-      ("top","Tops"),("tee","Tops"),("shirt","Tops"),("blouse","Tops"),("cami","Tops"),("tank","Tops"),("singlet","Tops"),("bodysuit","Tops"),("vest","Tops")]
+      ("top","Tops"),("tee","Tops"),("shirt","Tops"),("blouse","Tops"),("cami","Tops"),("tank","Tops"),("singlet","Tops"),("bodysuit","Tops"),("vest","Tops"),("accessor","Accessories")]
     for k, v in R:
         if re.search(r"\b"+k, t):
             return "|".join(dict.fromkeys([v.split(" > ")[0], v.split(" > ")[-1]]))
@@ -95,7 +100,7 @@ def main():
     pd_names, pd_handles, ours = pd_products()
     print(f"PD: {len(pd_names)} names, {len(pd_handles)} brand links, {len(ours)} PDA- products")
     if len(pd_names) < 3000: sys.exit("STOP: could not read PD's product list properly - feed not changed")
-    items, log = [], []
+    items, log, left = [], [], []
     for b in BRANDS:
         if not b["link"] or not b["site"]:
             log.append(f"{b['brand']}: skipped (affiliate link format not set yet)"); continue
@@ -106,10 +111,12 @@ def main():
         for p in ps:
             title = html.unescape(p.get("title","")).strip()
             ptype = (p.get("product_type") or "").strip()
-            if ptype.lower() in SKIP_TYPES or SKIP_WORDS.search(title): continue
+            if ptype.lower() in SKIP_TYPES or ptype.lower().startswith("kids") or SKIP_WORDS.search(title): continue
             if norm(title) in pd_names or p["handle"].lower() in pd_handles: continue   # already on PD
             cat = category(title, ptype)
-            if not cat: continue                           # not womenswear we carry
+            if cat and not cat.startswith("Accessories") and re.search(r"\bsets?\b", title, re.I): cat = "Sets"   # clothing sets
+            if not cat:                                    # type not recognised: never drop silently
+                left.append(f"{b['brand']}: {title} [{ptype or 'no type'}]"); continue
             vs = p.get("variants", [])
             prices = [float(v["price"]) for v in vs if v.get("price")]
             if not prices: continue
@@ -137,6 +144,7 @@ def main():
             f.write("  <product>" + "".join(f"<{k}>{escape(v)}</{k}>" for k, v in i.items()) + "</product>\n")
         f.write("</products>\n")
     print("\n".join(log)); print(f"TOTAL in feed: {len(items)}")
+    print(f"LEFT OUT - type not recognised ({len(left)}):"); print("\n".join("  "+x for x in left) or "  none")
 
 if __name__ == "__main__":
     main()
