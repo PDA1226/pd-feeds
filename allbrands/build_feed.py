@@ -88,7 +88,7 @@ def category(title, ptype):
       ("top","Tops"),("tee","Tops"),("shirt","Tops"),("blouse","Tops"),("cami","Tops"),("tank","Tops"),("singlet","Tops"),("bodysuit","Tops"),("vest","Tops")]
     for k, v in R:
         if re.search(r"\b"+k, t):
-            return ("Dresses|"+v if v.startswith("Dresses >") else (v.split(" > ")[0]+"|"+v if " > " in v else v)).replace(" > ", ">")
+            return "|".join(dict.fromkeys([v.split(" > ")[0], v.split(" > ")[-1]]))
     return ""
 
 def main():
